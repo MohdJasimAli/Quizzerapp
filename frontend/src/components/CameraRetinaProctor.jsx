@@ -11,7 +11,6 @@ import {
   VideoOff,
   UserX,
   Users,
-  Compass,
 } from 'lucide-react';
 
 /**
@@ -28,6 +27,7 @@ export const CameraRetinaProctor = ({
   isActive = true,
   onViolation,
   onStatusChange,
+  onCameraError,
   requireRetina = true,
   currentViolationCount = 0,
 }) => {
@@ -38,6 +38,22 @@ export const CameraRetinaProctor = ({
   const faceMeshRef = useRef(null);
   const cameraHelperRef = useRef(null);
   const isMountedRef = useRef(true);
+  const onViolationRef = useRef(onViolation);
+  const onStatusChangeRef = useRef(onStatusChange);
+  const onCameraErrorRef = useRef(onCameraError);
+  const cameraRetryCountRef = useRef(0);
+
+  useEffect(() => {
+    onViolationRef.current = onViolation;
+  }, [onViolation]);
+
+  useEffect(() => {
+    onStatusChangeRef.current = onStatusChange;
+  }, [onStatusChange]);
+
+  useEffect(() => {
+    onCameraErrorRef.current = onCameraError;
+  }, [onCameraError]);
 
   // Status & Tracking State
   const [cameraReady, setCameraReady] = useState(false);
@@ -49,7 +65,6 @@ export const CameraRetinaProctor = ({
   const [faceCount, setFaceCount] = useState(1);
   const [warningCountdown, setWarningCountdown] = useState(null);
   const [isMinimized, setIsMinimized] = useState(false);
-  const [showSimControls, setShowSimControls] = useState(true);
 
   // Live Eye Metrics
   const [eyeMetrics, setEyeMetrics] = useState({
@@ -62,7 +77,6 @@ export const CameraRetinaProctor = ({
   // Tracking Refs
   const deviationStartRef = useRef(null);
   const violationCooldownRef = useRef(Date.now() + 3500); // 3.5s initial warmup before violations log
-  const simOverrideRef = useRef(null);
   const lastBeepTimeRef = useRef(0);
 
   // 2.0s of continuous looking away triggers the warning/disqualification
@@ -132,24 +146,34 @@ export const CameraRetinaProctor = ({
         if (!isMountedRef.current) return;
         setCameraReady(false);
         setCameraError('Webcam stream was disconnected or disabled.');
-        if (onViolation && Date.now() > violationCooldownRef.current) {
-          onViolation('camera_disconnected', 'Webcam was disconnected or stopped during assessment');
+        if (onViolationRef.current && Date.now() > violationCooldownRef.current) {
+          onViolationRef.current('camera_disconnected', 'Webcam was disconnected or stopped during assessment');
         }
       };
+      cameraRetryCountRef.current = 0;
     } catch (err) {
       console.error('Camera access error:', err);
-      let errMsg = 'Failed to access webcam. Please allow camera permissions.';
+      // Retry once if webcam hardware is still releasing from the pre-exam modal
+      if ((err.name === 'NotReadableError' || err.name === 'AbortError' || err.name === 'TrackStartError') && cameraRetryCountRef.current < 2) {
+        cameraRetryCountRef.current += 1;
+        setTimeout(() => {
+          if (isMountedRef.current) startCamera();
+        }, 500);
+        return;
+      }
+
+      let errMsg = 'Failed to access webcam. Please allow camera permissions and click Retry.';
       if (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError') {
-        errMsg = 'Camera permission denied. Proctored examination requires camera access.';
+        errMsg = 'Camera permission denied. Please allow camera access in your browser to continue.';
       } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
         errMsg = 'No webcam device found on your system.';
       }
       setCameraError(errMsg);
-      if (onViolation) {
-        onViolation('camera_permission_denied', errMsg);
+      if (onCameraErrorRef.current) {
+        onCameraErrorRef.current(errMsg);
       }
     }
-  }, [onViolation]);
+  }, []);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -189,8 +213,11 @@ export const CameraRetinaProctor = ({
       // Check if MediaPipe FaceMesh is available globally on window or npm
       if (typeof window !== 'undefined' && window.FaceMesh) {
         try {
+          const mpBase =
+            (typeof window !== 'undefined' && window.__MP_FACE_MESH_BASE__) ||
+            'https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh';
           const faceMesh = new window.FaceMesh({
-            locateFile: (file) => `/mediapipe/face_mesh/${file}`,
+            locateFile: (file) => `${mpBase}/${file}`,
           });
 
           faceMesh.setOptions({
@@ -251,17 +278,6 @@ export const CameraRetinaProctor = ({
       const h = canvas.height;
       ctx.clearRect(0, 0, w, h);
 
-      // Simulation override check
-      if (simOverrideRef.current) {
-        handleEyeGazeState(
-          simOverrideRef.current.state,
-          simOverrideRef.current.detail,
-          simOverrideRef.current.faceCount
-        );
-        renderOverlayHUD(ctx, w, h, null, null, simOverrideRef.current.state, simOverrideRef.current.detail);
-        return;
-      }
-
       const numFaces = results.multiFaceLandmarks?.length || 0;
 
       if (numFaces === 0) {
@@ -303,6 +319,8 @@ export const CameraRetinaProctor = ({
       const nose = landmarks[1];
       const leftCheek = landmarks[234];
       const rightCheek = landmarks[454];
+      const forehead = landmarks[10];
+      const chin = landmarks[152];
 
       // 1. HORIZONTAL RETINA & EYE GAZE RATIO
       // Measure iris position between inner and outer eye corners
@@ -323,46 +341,56 @@ export const CameraRetinaProctor = ({
 
       const avgIrisY = (leftIrisRatioY + rightIrisRatioY) / 2; // ~0.50 when looking in front
 
-      // 3. HEAD YAW (Turning Head Left / Right)
+      // 3. HEAD YAW & PITCH (Turning Head Left/Right or Tilting Down)
       const faceWidth = Math.abs(rightCheek.x - leftCheek.x) || 0.001;
       const headYaw = (nose.x - leftCheek.x) / faceWidth; // ~0.50 when facing in front
+      const faceHeight = Math.abs(chin.y - forehead.y) || 0.001;
+      const headPitch = (nose.y - forehead.y) / faceHeight; // ~0.58 when facing in front
+
+      // Tolerances: ±17% eye movement allowance, ±23% head movement allowance
+      const EYE_SAFE_MIN = 0.33;   // 0.50 - 0.17
+      const EYE_SAFE_MAX = 0.67;   // 0.50 + 0.17
+      const EYE_DOWN_MAX = 0.69;   // 0.50 + 0.19
+      const HEAD_YAW_MIN = 0.27;   // 0.50 - 0.23
+      const HEAD_YAW_MAX = 0.73;   // 0.50 + 0.23
+      const HEAD_PITCH_MAX = 0.80; // 0.58 + 0.22
+
+      // Classification with natural movement allowances
+      let detectedState = 'CENTER';
+      let detail = 'Looking directly in front at test screen';
+
+      // A. Eyes diverted Left (> +17% from center)
+      if (avgIrisX > EYE_SAFE_MAX) {
+        detectedState = 'EYES_LOOKING_LEFT';
+        detail = 'Eyes diverted to the left away from screen';
+      }
+      // B. Eyes diverted Right (< -17% from center)
+      else if (avgIrisX < EYE_SAFE_MIN) {
+        detectedState = 'EYES_LOOKING_RIGHT';
+        detail = 'Eyes diverted to the right away from screen';
+      }
+      // C. Head Turned Left (< -23% from center)
+      else if (headYaw < HEAD_YAW_MIN) {
+        detectedState = 'HEAD_TURNED_LEFT';
+        detail = 'Head turned to the left side away from screen';
+      }
+      // D. Head Turned Right (> +23% from center)
+      else if (headYaw > HEAD_YAW_MAX) {
+        detectedState = 'HEAD_TURNED_RIGHT';
+        detail = 'Head turned to the right side away from screen';
+      }
+      // E. Looking Down (Phone / Desk / Notes beyond tolerance)
+      else if (avgIrisY > EYE_DOWN_MAX || headPitch > HEAD_PITCH_MAX) {
+        detectedState = 'LOOKING_DOWN';
+        detail = 'Looking down at phone, notes, or desk';
+      }
 
       setEyeMetrics({
         irisX: Number(avgIrisX.toFixed(2)),
         irisY: Number(avgIrisY.toFixed(2)),
         headYaw: Number(headYaw.toFixed(2)),
-        state: 'CENTER',
+        state: detectedState,
       });
-
-      // Strict Classification of "Seeing In Front" vs Looking Away
-      let detectedState = 'CENTER';
-      let detail = 'Looking directly in front at test screen';
-
-      // A. Eyes diverted Left
-      if (avgIrisX > 0.59) {
-        detectedState = 'EYES_LOOKING_LEFT';
-        detail = 'Eyes diverted to the left away from screen';
-      }
-      // B. Eyes diverted Right
-      else if (avgIrisX < 0.41) {
-        detectedState = 'EYES_LOOKING_RIGHT';
-        detail = 'Eyes diverted to the right away from screen';
-      }
-      // C. Eyes looking Down (Phone / Desk / Keyboard / Notes)
-      else if (avgIrisY > 0.65) {
-        detectedState = 'LOOKING_DOWN';
-        detail = 'Eyes looking down at phone, notes, or desk';
-      }
-      // D. Head Turned Left
-      else if (headYaw < 0.38) {
-        detectedState = 'HEAD_TURNED_LEFT';
-        detail = 'Head turned to the left side away from screen';
-      }
-      // E. Head Turned Right
-      else if (headYaw > 0.62) {
-        detectedState = 'HEAD_TURNED_RIGHT';
-        detail = 'Head turned to the right side away from screen';
-      }
 
       handleEyeGazeState(detectedState, detail, 1);
 
@@ -401,16 +429,6 @@ export const CameraRetinaProctor = ({
       const ctx = canvas.getContext('2d');
       const w = canvas.width;
       const h = canvas.height;
-
-      if (simOverrideRef.current) {
-        handleEyeGazeState(
-          simOverrideRef.current.state,
-          simOverrideRef.current.detail,
-          simOverrideRef.current.faceCount
-        );
-        renderOverlayHUD(ctx, w, h, null, null, simOverrideRef.current.state, simOverrideRef.current.detail);
-        return;
-      }
 
       // Draw downscaled frame (160x120) for fast pixel scanning
       const off = document.createElement('canvas');
@@ -510,17 +528,25 @@ export const CameraRetinaProctor = ({
 
       const avgPupilRatio = (leftRatio + rightRatio) / 2;
       const verticalRatio = ((leftPupil.y + rightPupil.y) / 2 - eyeTop) / (eyeBottom - eyeTop || 1);
+      const fallbackYaw = (cx - minX) / (faceW || 1);
 
       let detectedState = 'CENTER';
       let detail = 'Looking directly in front at test screen';
 
-      if (avgPupilRatio < 0.38) {
+      // Match ±17% eye allowance and ±23% head allowance
+      if (avgPupilRatio < 0.33) {
         detectedState = 'EYES_LOOKING_LEFT';
         detail = 'Eyes diverted to the left';
-      } else if (avgPupilRatio > 0.62) {
+      } else if (avgPupilRatio > 0.67) {
         detectedState = 'EYES_LOOKING_RIGHT';
         detail = 'Eyes diverted to the right';
-      } else if (verticalRatio > 0.68) {
+      } else if (fallbackYaw < 0.27) {
+        detectedState = 'HEAD_TURNED_LEFT';
+        detail = 'Head turned to the left side away from screen';
+      } else if (fallbackYaw > 0.73) {
+        detectedState = 'HEAD_TURNED_RIGHT';
+        detail = 'Head turned to the right side away from screen';
+      } else if (verticalRatio > 0.69) {
         detectedState = 'LOOKING_DOWN';
         detail = 'Eyes looking down at phone or notes';
       }
@@ -528,7 +554,7 @@ export const CameraRetinaProctor = ({
       setEyeMetrics({
         irisX: Number(avgPupilRatio.toFixed(2)),
         irisY: Number(verticalRatio.toFixed(2)),
-        headYaw: 0.5,
+        headYaw: Number(fallbackYaw.toFixed(2)),
         state: detectedState,
       });
 
@@ -674,8 +700,8 @@ export const CameraRetinaProctor = ({
 
       const isViolation = state !== 'CENTER';
 
-      if (onStatusChange) {
-        onStatusChange({
+      if (onStatusChangeRef.current) {
+        onStatusChangeRef.current({
           gaze: state,
           isViolation,
           detail,
@@ -728,22 +754,13 @@ export const CameraRetinaProctor = ({
           eventType = 'multiple_faces_detected';
         }
 
-        if (onViolation) {
-          onViolation(eventType, fullDetails);
+        if (onViolationRef.current) {
+          onViolationRef.current(eventType, fullDetails);
         }
       }
     },
-    [onViolation, onStatusChange, playWarningBeep]
+    [playWarningBeep]
   );
-
-  // Tester Simulation Controls
-  const setSimulatedState = (state, detail, count = 1) => {
-    if (state === null) {
-      simOverrideRef.current = null;
-    } else {
-      simOverrideRef.current = { state, detail, faceCount: count };
-    }
-  };
 
   const warningsLeft = Math.max(0, 2 - currentViolationCount);
 
@@ -784,15 +801,6 @@ export const CameraRetinaProctor = ({
             >
               Warn: {currentViolationCount}/2
             </span>
-            <button
-              onClick={() => setShowSimControls(!showSimControls)}
-              title="Tester Simulator Controls"
-              className={`p-1 rounded-md text-[10px] font-mono transition ${
-                showSimControls ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-indigo-400'
-              }`}
-            >
-              <Compass className="w-3.5 h-3.5" />
-            </button>
             <button
               onClick={() => setIsMinimized(!isMinimized)}
               className="text-slate-400 hover:text-white p-1 rounded-md transition"
@@ -901,87 +909,9 @@ export const CameraRetinaProctor = ({
           </div>
 
           <div className="flex items-center justify-between text-[9px] font-mono text-slate-400 pt-0.5">
-            <span>Iris X: {eyeMetrics.irisX} | Y: {eyeMetrics.irisY}</span>
-            <span className="text-indigo-400">Engine: {engineType}</span>
+            <span>Iris: {eyeMetrics.irisX} | Yaw: {eyeMetrics.headYaw}</span>
+            <span className="text-indigo-400">Eye ±17% | Head ±23%</span>
           </div>
-
-          {/* Tester Simulation Controls */}
-          {showSimControls && (
-            <div className="mt-2 pt-2 border-t border-slate-800/80 space-y-1.5 animate-fade-in">
-              <span className="text-[10px] text-indigo-400 font-bold block uppercase tracking-wider">
-                Proctor Testing Actions:
-              </span>
-              <div className="grid grid-cols-2 gap-1 text-[10px]">
-                <button
-                  onClick={() => setSimulatedState(null)}
-                  className="py-1 px-1.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-center"
-                >
-                  Live Camera
-                </button>
-                <button
-                  onClick={() => setSimulatedState('CENTER', 'Seeing in front directly')}
-                  className="py-1 px-1.5 rounded bg-emerald-950 hover:bg-emerald-900 text-emerald-300 text-center border border-emerald-800"
-                >
-                  Seeing In Front
-                </button>
-                <button
-                  onClick={() =>
-                    setSimulatedState('EYES_LOOKING_LEFT', 'Eyes looking to the left side')
-                  }
-                  className="py-1 px-1.5 rounded bg-amber-950 hover:bg-amber-900 text-amber-300 text-center border border-amber-800"
-                >
-                  Eyes Look Left
-                </button>
-                <button
-                  onClick={() =>
-                    setSimulatedState('EYES_LOOKING_RIGHT', 'Eyes looking to the right side')
-                  }
-                  className="py-1 px-1.5 rounded bg-amber-950 hover:bg-amber-900 text-amber-300 text-center border border-amber-800"
-                >
-                  Eyes Look Right
-                </button>
-                <button
-                  onClick={() =>
-                    setSimulatedState(
-                      'LOOKING_DOWN',
-                      'Eyes looking down at phone or notes'
-                    )
-                  }
-                  className="py-1 px-1.5 rounded bg-amber-950 hover:bg-amber-900 text-amber-300 text-center border border-amber-800"
-                >
-                  Look Down (Phone)
-                </button>
-                <button
-                  onClick={() =>
-                    setSimulatedState('HEAD_TURNED_LEFT', 'Head turned away from screen')
-                  }
-                  className="py-1 px-1.5 rounded bg-amber-950 hover:bg-amber-900 text-amber-300 text-center border border-amber-800"
-                >
-                  Turn Head Away
-                </button>
-                <button
-                  onClick={() =>
-                    setSimulatedState('FACE_ABSENT', 'Face left the camera frame', 0)
-                  }
-                  className="py-1 px-1.5 rounded bg-rose-950 hover:bg-rose-900 text-rose-300 text-center border border-rose-800"
-                >
-                  Face Absent
-                </button>
-                <button
-                  onClick={() => {
-                    if (onViolation)
-                      onViolation(
-                        'retina_gaze_violation',
-                        'Proctoring violation: Student not seeing in front'
-                      );
-                  }}
-                  className="py-1 px-1.5 rounded bg-rose-600 hover:bg-rose-500 text-white font-bold text-center"
-                >
-                  Trigger Warning Now
-                </button>
-              </div>
-            </div>
-          )}
         </div>
       </div>
     </div>

@@ -6,9 +6,6 @@ import {
   Code2,
   Lock,
   Mail,
-  Shield,
-  GraduationCap,
-  Sparkles,
   ArrowRight,
   Loader2,
   AlertCircle,
@@ -53,13 +50,6 @@ export const Login = () => {
     }
   };
 
-  // Quick 1-click preset logins for evaluation
-  const setCredentials = (eMail, pWord) => {
-    setEmail(eMail);
-    setPassword(pWord);
-    setErrorMsg('');
-  };
-
   return (
     <div className="min-h-[90vh] flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-md">
@@ -98,7 +88,7 @@ export const Login = () => {
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@kairos.edu"
+                  placeholder="you@edu.in"
                   required
                   className="w-full bg-slate-900 border border-slate-700 hover:border-slate-600 focus:border-indigo-500 rounded-xl py-2.5 pl-10 pr-4 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 transition"
                 />
@@ -152,51 +142,6 @@ export const Login = () => {
             <p className="text-[11px] text-slate-500 mt-1">
               Faculty / Teacher accounts are issued directly by the Administrator.
             </p>
-          </div>
-
-          {/* Quick Demo Logins for Pair Programming / Evaluation */}
-          <div className="mt-6 pt-5 border-t border-slate-800">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2.5 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-              <span>Quick Demo Accounts (1-Click Fill)</span>
-            </p>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <button
-                type="button"
-                onClick={() => setCredentials('admin@kairos.edu', 'Admin@12345')}
-                className="p-2 rounded-lg bg-slate-900 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800 text-left transition flex items-center gap-2 text-slate-300"
-              >
-                <Shield className="w-3.5 h-3.5 text-rose-400 shrink-0" />
-                <span className="truncate">Admin</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setCredentials('teacher@kairos.edu', 'Teacher@12345')}
-                className="p-2 rounded-lg bg-slate-900 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800 text-left transition flex items-center gap-2 text-slate-300"
-              >
-                <GraduationCap className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                <span className="truncate">Teacher</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setCredentials('student1@kairos.edu', 'Student@12345')}
-                className="p-2 rounded-lg bg-slate-900 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800 text-left transition flex items-center gap-2 text-slate-300"
-              >
-                <div className="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></div>
-                <span className="truncate">Student 1 (Alex)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setCredentials('student2@kairos.edu', 'Student@12345')}
-                className="p-2 rounded-lg bg-slate-900 border border-slate-800 hover:border-indigo-500/50 hover:bg-slate-800 text-left transition flex items-center gap-2 text-slate-300"
-              >
-                <div className="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></div>
-                <span className="truncate">Student 2 (Sophia)</span>
-              </button>
-            </div>
           </div>
         </div>
       </div>

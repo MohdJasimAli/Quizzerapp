@@ -7,9 +7,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <!-- Local MediaPipe Face & Retina Tracking Engine (with CDN fallback) -->
+    <!-- Local MediaPipe Face & Retina Tracking Engine (with CDN fallback for production) -->
     <script src="/mediapipe/camera_utils/camera_utils.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js';"></script>
-    <script src="/mediapipe/face_mesh/face_mesh.js" onerror="this.onerror=null;this.src='https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js';"></script>
+    <script src="/mediapipe/face_mesh/face_mesh.js" onload="window.__MP_FACE_MESH_BASE__=this.src.includes('cdn.jsdelivr.net')?'https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh':'/mediapipe/face_mesh';" onerror="this.onerror=null;window.__MP_FACE_MESH_BASE__='https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh';this.src='https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js';"></script>
   </head>
   <body class="bg-slate-950 text-slate-100 antialiased selection:bg-indigo-500 selection:text-white min-h-screen">
     <div id="root"></div>

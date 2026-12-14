@@ -260,17 +260,50 @@ test('Rule 7: Teacher can set test duration from 1 min to 60 mins', async () => 
 
 test('Rule 8: Any integrity violation causes immediate disqualification with 0 marks', async () => {
   const admin = await User.findOne({ role: 'admin' });
-  const student = await User.findOne({ role: 'student' });
-  const testObj = await TestModel.findOne({ isPublished: true }).populate('questions');
-  assert.ok(testObj, 'Published test should exist');
+  const tempStudent = await User.create({
+    name: 'Temp Test Student',
+    email: `temp_student_${Date.now()}@edu.in`,
+    password: 'TempPassword@123',
+    role: 'student',
+  });
+
+  const tempTest = await TestModel.create({
+    title: 'Disqualification Evaluation Test',
+    subject: 'Algorithms',
+    duration: 30,
+    startTime: new Date(),
+    endTime: new Date(Date.now() + 86400000),
+    testType: 'mcq',
+    createdBy: admin._id,
+    isPublished: true,
+    status: 'published',
+  });
+
+  const tempQ = await Question.create({
+    testId: tempTest._id,
+    type: 'mcq',
+    title: 'Sample Q',
+    description: 'Sample Desc',
+    marks: 10,
+    order: 1,
+    mcqData: {
+      options: [
+        { id: '1', text: 'A', isCorrect: true },
+        { id: '2', text: 'B', isCorrect: false },
+      ],
+    },
+  });
+  tempTest.questions = [tempQ._id];
+  tempTest.totalMarks = 10;
+  await tempTest.save();
 
   const TestAttempt = require('../src/models/TestAttempt');
   const { evaluateAttempt } = require('../src/services/evaluationService');
 
   const attempt = await TestAttempt.create({
-    testId: testObj._id,
-    studentId: student._id,
-    attemptNumber: 99,
+    testId: tempTest._id,
+    studentId: tempStudent._id,
+    attemptNumber: 1,
     startTime: new Date(),
     deadline: new Date(Date.now() + 30 * 60 * 1000),
     status: 'disqualified',
@@ -287,8 +320,11 @@ test('Rule 8: Any integrity violation causes immediate disqualification with 0 m
   assert.strictEqual(evalResult.isPassed, false, 'Student must fail when disqualified');
   assert.strictEqual(evalResult.isDisqualified, true, 'isDisqualified flag must be true');
 
-  // Clean up
-  await TestAttempt.findByIdAndDelete(attempt._id);
+  // Clean up all temporary test fixtures
   const ResultModel = require('../src/models/Result');
   await ResultModel.findOneAndDelete({ attemptId: attempt._id });
+  await TestAttempt.findByIdAndDelete(attempt._id);
+  await Question.deleteMany({ testId: tempTest._id });
+  await TestModel.findByIdAndDelete(tempTest._id);
+  await User.findByIdAndDelete(tempStudent._id);
 });

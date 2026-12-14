@@ -376,15 +376,33 @@ const logIntegrityEvent = async (req, res) => {
 
     attempt.violationCount += 1;
 
-    // INTEGRITY POLICY:
-    // Give 2 warnings. On the 3rd violation, end the test immediately and award 0 marks.
-    const MAX_VIOLATIONS = 3;
+    // ZERO-TOLERANCE IMMEDIATE DISQUALIFICATION EVENTS:
+    // Exiting fullscreen, switching tabs, window blur, devtools, copy/paste, or camera disconnection
+    const IMMEDIATE_DISQUALIFY_EVENTS = [
+      'fullscreen_exit',
+      'tab_switch',
+      'window_blur',
+      'camera_disconnected',
+      'camera_permission_denied',
+      'devtools_opened',
+      'copy_paste_attempt',
+    ];
 
-    if (attempt.violationCount >= MAX_VIOLATIONS) {
-      // 3rd Violation -> Immediate Disqualification with 0 marks
+    const isImmediateDisqualification = IMMEDIATE_DISQUALIFY_EVENTS.includes(eventType);
+
+    // EYE / HEAD PROCTORING POLICY:
+    // Give 2 warnings for eye/head movement, then disqualify on the 3rd violation (0 marks).
+    const MAX_GAZE_VIOLATIONS = 3;
+    const gazeViolationCount = attempt.integrityEvents.filter((e) =>
+      !IMMEDIATE_DISQUALIFY_EVENTS.includes(e.eventType)
+    ).length;
+
+    if (isImmediateDisqualification || gazeViolationCount >= MAX_GAZE_VIOLATIONS) {
       attempt.status = 'disqualified';
       attempt.isDisqualified = true;
-      attempt.disqualificationReason = details || `Integrity violation limit reached (3/3): ${eventType.replace(/_/g, ' ')}`;
+      attempt.disqualificationReason = isImmediateDisqualification
+        ? details || `Immediate disqualification: ${eventType.replace(/_/g, ' ')}`
+        : details || `Eye/head integrity violation limit reached (3/3): ${eventType.replace(/_/g, ' ')}`;
       attempt.submittedAt = new Date();
       attempt.submissionReason = 'disqualification';
       attempt.submittedBySystem = true;
@@ -400,7 +418,9 @@ const logIntegrityEvent = async (req, res) => {
         eventType: 'auto_submitted_violation',
         severity: 'critical',
         details: {
+          triggerEvent: eventType,
           violationCount: attempt.violationCount,
+          gazeViolationCount,
           disqualification: true,
           reason: attempt.disqualificationReason,
         },
@@ -415,14 +435,17 @@ const logIntegrityEvent = async (req, res) => {
         success: true,
         disqualified: true,
         autoSubmitted: true,
-        violationCount: attempt.violationCount,
-        maxViolations: MAX_VIOLATIONS,
-        message: '3rd integrity violation recorded: You have been disqualified from this test and your marks have been set to 0.',
+        violationCount: gazeViolationCount,
+        totalViolationCount: attempt.violationCount,
+        maxViolations: MAX_GAZE_VIOLATIONS,
+        message: isImmediateDisqualification
+          ? `Zero-tolerance violation (${eventType.replace(/_/g, ' ')}): You have been immediately disqualified and your marks have been set to 0.`
+          : '3rd eye/head integrity violation recorded: You have been disqualified from this test and your marks have been set to 0.',
         reason: attempt.disqualificationReason,
         result: result.toStudentView ? result.toStudentView(true) : null,
       });
     } else {
-      // 1st or 2nd Violation -> Issue Warning without disqualification
+      // 1st or 2nd Eye/Head Violation -> Issue Warning without disqualification
       await attempt.save();
 
       await ActivityLog.create({
@@ -430,19 +453,20 @@ const logIntegrityEvent = async (req, res) => {
         studentId: req.user._id,
         attemptId: attempt._id,
         eventType,
-        severity: attempt.violationCount === 2 ? 'high' : 'medium',
+        severity: 'warning',
         details: {
           violationCount: attempt.violationCount,
-          warningNumber: attempt.violationCount,
+          gazeViolationCount,
+          warningNumber: gazeViolationCount,
           reason: details,
         },
         ipAddress: req.ip || req.connection.remoteAddress,
         userAgent: req.headers['user-agent'],
       });
 
-      const warningsLeft = MAX_VIOLATIONS - attempt.violationCount;
+      const warningsLeft = MAX_GAZE_VIOLATIONS - gazeViolationCount;
       const warningMessage =
-        attempt.violationCount === 1
+        gazeViolationCount === 1
           ? 'Warning 1/2: Please look directly in front at the screen! One more warning remaining before immediate disqualification with 0 marks.'
           : 'FINAL WARNING 2/2: You are not looking in front! Next violation will immediately end your test with 0 marks!';
 
@@ -450,8 +474,9 @@ const logIntegrityEvent = async (req, res) => {
         success: true,
         disqualified: false,
         autoSubmitted: false,
-        violationCount: attempt.violationCount,
-        maxViolations: MAX_VIOLATIONS,
+        violationCount: gazeViolationCount,
+        totalViolationCount: attempt.violationCount,
+        maxViolations: MAX_GAZE_VIOLATIONS,
         warningsLeft,
         message: warningMessage,
       });

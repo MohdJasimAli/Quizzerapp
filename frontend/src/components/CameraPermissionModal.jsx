@@ -82,10 +82,20 @@ export const CameraPermissionModal = ({
   }, [isOpen]);
 
   const handleStartExam = () => {
+    try {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } catch (e) {}
+
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
     }
-    onProceed();
+    // Brief delay ensures the OS/browser releases the camera hardware handle cleanly
+    setTimeout(() => {
+      onProceed();
+    }, 200);
   };
 
   if (!isOpen) return null;

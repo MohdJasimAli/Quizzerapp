@@ -49,19 +49,21 @@ export const StudentDashboard = () => {
 
   const now = new Date();
 
-  // Categorize tests
-  const completedTestIds = new Set(
-    myAttempts
-      .filter((a) => ['submitted', 'timed_out', 'disqualified'].includes(a.status))
-      .map((a) => a.testId?._id?.toString() || a.testId?.toString())
-  );
+  // Categorize tests while respecting configured maxAttempts
+  const completedAttemptsByTest = myAttempts.reduce((acc, a) => {
+    if (['submitted', 'timed_out', 'disqualified'].includes(a.status)) {
+      const id = a.testId?._id?.toString() || a.testId?.toString();
+      if (id) acc[id] = (acc[id] || 0) + 1;
+    }
+    return acc;
+  }, {});
 
   const availableTests = tests.filter((t) => {
     const start = new Date(t.startTime);
     const end = new Date(t.endTime);
     const isOngoing = now >= start && now <= end;
-    const isCompleted = completedTestIds.has(t._id.toString());
-    return isOngoing && !isCompleted;
+    const attemptsUsed = completedAttemptsByTest[t._id.toString()] || 0;
+    return isOngoing && attemptsUsed < (t.maxAttempts || 1);
   });
 
   const upcomingTests = tests.filter((t) => {

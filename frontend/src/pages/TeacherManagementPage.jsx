@@ -369,7 +369,7 @@ Kairos Technical Club`;
                   disabled={Boolean(editingTeacher)}
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                   required
-                  placeholder="teacher@kairos.edu"
+                  placeholder="teacher@edu.in"
                   className="w-full bg-slate-950 border border-slate-700 rounded-xl py-2 px-3 text-xs text-white disabled:opacity-50"
                 />
               </div>

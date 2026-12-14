@@ -32,6 +32,7 @@ import {
   Bookmark,
   Eye,
   Camera,
+  ShieldAlert,
 } from 'lucide-react';
 
 export const TestTakingPage = () => {
@@ -57,6 +58,14 @@ export const TestTakingPage = () => {
   const [violationCount, setViolationCount] = useState(0);
   const [isAutoSubmitted, setIsAutoSubmitted] = useState(false);
 
+  const checkFullscreenActive = () =>
+    Boolean(
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.mozFullScreenElement ||
+      document.msFullscreenElement
+    );
+
   // Camera Access & Retina Eye-Gaze Tracking State
   const [cameraVerified, setCameraVerified] = useState(() => {
     return Boolean(
@@ -66,12 +75,15 @@ export const TestTakingPage = () => {
   });
   const [retinaStatus, setRetinaStatus] = useState({ gaze: 'CENTER', isViolation: false, faceCount: 1 });
   const [isGracePeriodOver, setIsGracePeriodOver] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(checkFullscreenActive);
+  const hasEnteredFullscreenRef = useRef(checkFullscreenActive());
+  const violationInFlightRef = useRef(false);
 
-  // Warmup grace period for page transitions and browser fullscreen initialization
+  // Short warmup grace period for tab-switch/blur during route transition
   useEffect(() => {
     const timer = setTimeout(() => {
       setIsGracePeriodOver(true);
-    }, 6000); // 6-second initial grace warmup prevents false blurs during entrance
+    }, 1500);
 
     return () => clearTimeout(timer);
   }, []);
@@ -139,7 +151,8 @@ export const TestTakingPage = () => {
   // 2. Anti-Cheating & Integrity Event Listener
   const triggerIntegrityViolation = useCallback(
     async (eventType, details) => {
-      if (!attempt || isAutoSubmitted || isSubmitting) return;
+      if (!attempt || isAutoSubmitted || isSubmitting || violationInFlightRef.current) return;
+      violationInFlightRef.current = true;
 
       try {
         const res = await logIntegrityEvent(attempt._id, eventType, details);
@@ -148,8 +161,9 @@ export const TestTakingPage = () => {
           setLastViolationType(eventType);
 
           if (res.disqualified) {
+            setIntegrityModalOpen(false);
             setIsAutoSubmitted(true);
-            toast.error('Violation detected! You have been immediately disqualified and kicked out with 0 marks.');
+            toast.error(res.message || 'Disqualified! Test ended with 0 marks.');
             navigate(`/tests/${testId}/submitted`, {
               state: {
                 isDisqualified: true,
@@ -173,6 +187,8 @@ export const TestTakingPage = () => {
         }
       } catch (err) {
         console.error('Integrity report error:', err);
+      } finally {
+        violationInFlightRef.current = false;
       }
     },
     [attempt, isAutoSubmitted, isSubmitting, testId, test, navigate, toast]
@@ -194,15 +210,17 @@ export const TestTakingPage = () => {
       triggerIntegrityViolation('window_blur', 'Window lost active keyboard/mouse focus');
     };
 
-    // Detect Fullscreen Exit
+    // Detect Fullscreen Exit immediately (even within initial seconds once fullscreen was entered)
     const handleFullscreenChange = () => {
-      if (!isGracePeriodOver) return;
-      const isFullscreen = Boolean(
-        document.fullscreenElement ||
-        document.webkitFullscreenElement ||
-        document.mozFullScreenElement
-      );
-      if (!isFullscreen && test?.integrityPolicy?.requireFullscreen) {
+      const activeFS = checkFullscreenActive();
+      setIsFullscreen(activeFS);
+
+      if (activeFS) {
+        hasEnteredFullscreenRef.current = true;
+        return;
+      }
+
+      if (hasEnteredFullscreenRef.current && test?.integrityPolicy?.requireFullscreen !== false) {
         triggerIntegrityViolation('fullscreen_exit', 'Student exited fullscreen examination mode');
       }
     };
@@ -211,12 +229,16 @@ export const TestTakingPage = () => {
     window.addEventListener('blur', handleWindowBlur);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
+    document.addEventListener('mozfullscreenchange', handleFullscreenChange);
+    document.addEventListener('MSFullscreenChange', handleFullscreenChange);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('blur', handleWindowBlur);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
       document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
+      document.removeEventListener('mozfullscreenchange', handleFullscreenChange);
+      document.removeEventListener('MSFullscreenChange', handleFullscreenChange);
     };
   }, [attempt, loading, isAutoSubmitted, test, triggerIntegrityViolation, isGracePeriodOver]);
 
@@ -775,6 +797,46 @@ export const TestTakingPage = () => {
         </div>
       )}
 
+      {/* Mandatory Fullscreen Enforcement Gate (if not yet in fullscreen) */}
+      {!loading &&
+        cameraVerified &&
+        test?.integrityPolicy?.requireFullscreen !== false &&
+        !isFullscreen &&
+        !hasEnteredFullscreenRef.current &&
+        !isAutoSubmitted && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/95 backdrop-blur-md">
+            <div className="bg-slate-900 border border-indigo-500/40 rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-2xl space-y-4">
+              <div className="w-16 h-16 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 mx-auto">
+                <Maximize2 className="w-8 h-8" />
+              </div>
+              <h2 className="text-xl font-bold text-white">Fullscreen Mode Required</h2>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                This proctored assessment requires fullscreen mode. Once you enter fullscreen, exiting fullscreen at any time will immediately disqualify your attempt with 0 marks.
+              </p>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    if (document.documentElement.requestFullscreen) {
+                      await document.documentElement.requestFullscreen();
+                    } else if (document.documentElement.webkitRequestFullscreen) {
+                      await document.documentElement.webkitRequestFullscreen();
+                    }
+                    hasEnteredFullscreenRef.current = true;
+                    setIsFullscreen(true);
+                  } catch (e) {
+                    toast.error('Please allow fullscreen mode in your browser.');
+                  }
+                }}
+                className="w-full py-3 px-6 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white font-bold text-sm shadow-lg shadow-indigo-600/30 flex items-center justify-center gap-2 transition"
+              >
+                <Maximize2 className="w-4 h-4" />
+                <span>Enter Fullscreen & Continue Exam</span>
+              </button>
+            </div>
+          </div>
+        )}
+
       {/* Pre-Exam Camera Access & Retina Calibration Modal */}
       <CameraPermissionModal
         isOpen={!loading && test?.integrityPolicy?.requireCamera !== false && !cameraVerified && !isAutoSubmitted}
@@ -782,11 +844,11 @@ export const TestTakingPage = () => {
         onProceed={() => {
           sessionStorage.setItem(`camera_verified_${testId}`, 'true');
           setCameraVerified(true);
-          try {
-            if (document.documentElement.requestFullscreen) {
-              document.documentElement.requestFullscreen().catch(() => {});
-            }
-          } catch (e) {}
+          const activeFS = checkFullscreenActive();
+          if (activeFS) {
+            hasEnteredFullscreenRef.current = true;
+            setIsFullscreen(true);
+          }
         }}
       />
 
@@ -799,6 +861,11 @@ export const TestTakingPage = () => {
           }}
           onStatusChange={(status) => {
             setRetinaStatus(status);
+          }}
+          onCameraError={(errMsg) => {
+            sessionStorage.removeItem(`camera_verified_${testId}`);
+            setCameraVerified(false);
+            toast.warning(errMsg || 'Please enable your webcam to continue the proctored test.');
           }}
           requireRetina={test?.integrityPolicy?.requireRetinaTracking !== false}
           currentViolationCount={violationCount}
