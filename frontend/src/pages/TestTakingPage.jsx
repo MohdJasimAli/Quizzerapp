@@ -197,17 +197,32 @@ export const TestTakingPage = () => {
   useEffect(() => {
     if (!attempt || loading || isAutoSubmitted) return;
 
+    let blurCheckTimeout = null;
+
     // Detect Tab Switch / Window Blur
     const handleVisibilityChange = () => {
-      if (!isGracePeriodOver) return;
+      if (!isGracePeriodOver || !cameraVerified) return;
       if (document.hidden) {
         triggerIntegrityViolation('tab_switch', 'Student switched browser tab or minimized window');
       }
     };
 
     const handleWindowBlur = () => {
-      if (!isGracePeriodOver) return;
-      triggerIntegrityViolation('window_blur', 'Window lost active keyboard/mouse focus');
+      if (!isGracePeriodOver || !cameraVerified) return;
+      if (blurCheckTimeout) clearTimeout(blurCheckTimeout);
+      // Confirm focus loss persists (>1.2s) to ignore browser permission/Monaco focus flickers
+      blurCheckTimeout = setTimeout(() => {
+        if (!document.hasFocus()) {
+          triggerIntegrityViolation('window_blur', 'Window lost active keyboard/mouse focus');
+        }
+      }, 1200);
+    };
+
+    const handleWindowFocus = () => {
+      if (blurCheckTimeout) {
+        clearTimeout(blurCheckTimeout);
+        blurCheckTimeout = null;
+      }
     };
 
     // Detect Fullscreen Exit immediately (even within initial seconds once fullscreen was entered)
@@ -227,20 +242,23 @@ export const TestTakingPage = () => {
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('blur', handleWindowBlur);
+    window.addEventListener('focus', handleWindowFocus);
     document.addEventListener('fullscreenchange', handleFullscreenChange);
     document.addEventListener('webkitfullscreenchange', handleFullscreenChange);
     document.addEventListener('mozfullscreenchange', handleFullscreenChange);
     document.addEventListener('MSFullscreenChange', handleFullscreenChange);
 
     return () => {
+      if (blurCheckTimeout) clearTimeout(blurCheckTimeout);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       window.removeEventListener('blur', handleWindowBlur);
+      window.removeEventListener('focus', handleWindowFocus);
       document.removeEventListener('fullscreenchange', handleFullscreenChange);
       document.removeEventListener('webkitfullscreenchange', handleFullscreenChange);
       document.removeEventListener('mozfullscreenchange', handleFullscreenChange);
       document.removeEventListener('MSFullscreenChange', handleFullscreenChange);
     };
-  }, [attempt, loading, isAutoSubmitted, test, triggerIntegrityViolation, isGracePeriodOver]);
+  }, [attempt, loading, isAutoSubmitted, test, triggerIntegrityViolation, isGracePeriodOver, cameraVerified]);
 
   // 3. Periodic Background Autosave (Every 25 seconds)
   useEffect(() => {
