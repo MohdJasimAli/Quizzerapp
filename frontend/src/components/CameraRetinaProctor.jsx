@@ -82,8 +82,8 @@ export const CameraRetinaProctor = ({
   const lastBeepTimeRef = useRef(0);
   const consecutiveSendErrorsRef = useRef(0);
 
-  // 2.5s of sustained looking away triggers a warning/violation
-  const SUSTAINED_VIOLATION_MS = 2500;
+  // 1.5s of sustained head movement or extreme eye deviation triggers a warning/violation
+  const SUSTAINED_VIOLATION_MS = 1500;
   const CALIBRATION_FRAMES = 15;
 
   // Warning chime via Web Audio API
@@ -377,6 +377,8 @@ export const CameraRetinaProctor = ({
 
       const faceHeight = Math.abs(chin.y - forehead.y) || 0.001;
       const rawHeadPitch = clamp((nose.y - forehead.y) / faceHeight, 0, 1);
+      const rawNoseX = clamp(nose.x, 0, 1);
+      const rawNoseY = clamp(nose.y, 0, 1);
 
       // Blink Check (eyelids nearly shut -> do not measure iris displacement)
       const eyeOpenRatio = (leftEyeHeight + rightEyeHeight) / (2 * faceHeight);
@@ -389,6 +391,8 @@ export const CameraRetinaProctor = ({
           irisY: rawIrisY,
           headYaw: rawHeadYaw,
           headPitch: rawHeadPitch,
+          noseX: rawNoseX,
+          noseY: rawNoseY,
         };
       } else {
         const alpha = 0.35;
@@ -399,6 +403,8 @@ export const CameraRetinaProctor = ({
             : smoothRef.current.irisY * (1 - alpha) + rawIrisY * alpha,
           headYaw: smoothRef.current.headYaw * (1 - alpha) + rawHeadYaw * alpha,
           headPitch: smoothRef.current.headPitch * (1 - alpha) + rawHeadPitch * alpha,
+          noseX: smoothRef.current.noseX * (1 - alpha) + rawNoseX * alpha,
+          noseY: smoothRef.current.noseY * (1 - alpha) + rawNoseY * alpha,
         };
       }
 
@@ -447,43 +453,54 @@ export const CameraRetinaProctor = ({
             irisY: acc.irisY + cur.irisY / n,
             headYaw: acc.headYaw + cur.headYaw / n,
             headPitch: acc.headPitch + cur.headPitch / n,
+            noseX: acc.noseX + cur.noseX / n,
+            noseY: acc.noseY + cur.noseY / n,
           }),
-          { irisX: 0, irisY: 0, headYaw: 0, headPitch: 0 }
+          { irisX: 0, irisY: 0, headYaw: 0, headPitch: 0, noseX: 0, noseY: 0 }
         );
 
         // Clamp calibrated baseline within physiological front-facing bounds
         baselineRef.current = {
           irisX: clamp(avg.irisX, 0.38, 0.62),
           irisY: clamp(avg.irisY, 0.35, 0.70),
-          headYaw: clamp(avg.headYaw, 0.38, 0.62),
-          headPitch: clamp(avg.headPitch, 0.42, 0.68),
+          headYaw: clamp(avg.headYaw, 0.40, 0.60),
+          headPitch: clamp(avg.headPitch, 0.44, 0.66),
+          noseX: avg.noseX,
+          noseY: avg.noseY,
         };
       }
 
       const base = baselineRef.current;
 
-      // Relative deviations around calibrated center
-      // Head restriction tightened slightly (±16% yaw, +14% pitch); Retina restricted only on total L/R (±26%)
+      // Strict Head Restriction (tracks BOTH head rotation & head position shift)
+      // Retina/Eye Restriction ONLY when looking total left or total right (±25%)
       const deltaIrisX = s.irisX - base.irisX;
       const deltaHeadYaw = s.headYaw - base.headYaw;
       const deltaHeadPitch = s.headPitch - base.headPitch;
+      const deltaNoseX = s.noseX - base.noseX;
+      const deltaNoseY = s.noseY - base.noseY;
 
-      const EYE_ALLOW_X = 0.26;
-      const HEAD_ALLOW_YAW = 0.16;
-      const HEAD_ALLOW_PITCH = 0.14;
+      const EYE_ALLOW_X = 0.25;
+      const HEAD_ALLOW_YAW = 0.09;
+      const HEAD_ALLOW_SHIFT_X = 0.075;
+      const HEAD_ALLOW_PITCH = 0.08;
+      const HEAD_ALLOW_SHIFT_Y = 0.075;
 
       let detectedState = 'CENTER';
       let detail = 'Looking directly in front at test screen';
 
-      if (deltaHeadYaw < -HEAD_ALLOW_YAW) {
+      if (deltaHeadYaw < -HEAD_ALLOW_YAW || deltaNoseX > HEAD_ALLOW_SHIFT_X) {
         detectedState = 'HEAD_TURNED_LEFT';
-        detail = 'Head turned to the left side away from screen';
-      } else if (deltaHeadYaw > HEAD_ALLOW_YAW) {
+        detail = 'Head moved or turned left away from center';
+      } else if (deltaHeadYaw > HEAD_ALLOW_YAW || deltaNoseX < -HEAD_ALLOW_SHIFT_X) {
         detectedState = 'HEAD_TURNED_RIGHT';
-        detail = 'Head turned to the right side away from screen';
-      } else if (deltaHeadPitch > HEAD_ALLOW_PITCH) {
+        detail = 'Head moved or turned right away from center';
+      } else if (deltaHeadPitch > HEAD_ALLOW_PITCH || deltaNoseY > HEAD_ALLOW_SHIFT_Y) {
         detectedState = 'LOOKING_DOWN';
         detail = 'Head tilted down toward phone, notes, or desk';
+      } else if (deltaHeadPitch < -0.10 || deltaNoseY < -0.09) {
+        detectedState = 'HEAD_MOVED_UP';
+        detail = 'Head moved up or away from examination position';
       } else if (!isBlinking && deltaIrisX > EYE_ALLOW_X) {
         detectedState = 'EYES_LOOKING_LEFT';
         detail = 'Eyes turned completely to the left away from screen';
@@ -644,17 +661,29 @@ export const CameraRetinaProctor = ({
         1
       );
       const rawPupilY = clamp(((leftPupil.y + rightPupil.y) / 2 - eyeTop) / (eyeBottom - eyeTop || 1), 0, 1);
+      const cy = sumY / skinPixels;
+      const rawHeadX = clamp(cx / 160, 0, 1);
+      const rawHeadY = clamp(cy / 120, 0, 1);
       const rawYaw = clamp((cx - minX) / (faceW || 1), 0, 1);
 
       if (!smoothRef.current) {
-        smoothRef.current = { irisX: rawPupilX, irisY: rawPupilY, headYaw: rawYaw, headPitch: 0.58 };
+        smoothRef.current = {
+          irisX: rawPupilX,
+          irisY: rawPupilY,
+          headYaw: rawYaw,
+          headPitch: 0.58,
+          noseX: rawHeadX,
+          noseY: rawHeadY,
+        };
       } else {
-        const a = 0.25;
+        const a = 0.30;
         smoothRef.current = {
           irisX: smoothRef.current.irisX * (1 - a) + rawPupilX * a,
           irisY: smoothRef.current.irisY * (1 - a) + rawPupilY * a,
           headYaw: smoothRef.current.headYaw * (1 - a) + rawYaw * a,
           headPitch: 0.58,
+          noseX: smoothRef.current.noseX * (1 - a) + rawHeadX * a,
+          noseY: smoothRef.current.noseY * (1 - a) + rawHeadY * a,
         };
       }
       const s = smoothRef.current;
@@ -672,34 +701,45 @@ export const CameraRetinaProctor = ({
             irisX: acc.irisX + cur.irisX / n,
             irisY: acc.irisY + cur.irisY / n,
             headYaw: acc.headYaw + cur.headYaw / n,
+            noseX: acc.noseX + cur.noseX / n,
+            noseY: acc.noseY + cur.noseY / n,
           }),
-          { irisX: 0, irisY: 0, headYaw: 0 }
+          { irisX: 0, irisY: 0, headYaw: 0, noseX: 0, noseY: 0 }
         );
         fallbackBaselineRef.current = {
           irisX: clamp(avg.irisX, 0.35, 0.65),
           irisY: clamp(avg.irisY, 0.30, 0.70),
           headYaw: clamp(avg.headYaw, 0.35, 0.65),
+          noseX: avg.noseX,
+          noseY: avg.noseY,
         };
       }
 
       const base = fallbackBaselineRef.current;
       const dx = s.irisX - base.irisX;
-      const dy = s.irisY - base.irisY;
       const dyaw = s.headYaw - base.headYaw;
+      const dHeadX = s.noseX - base.noseX;
+      const dHeadY = s.noseY - base.noseY;
 
       let detectedState = 'CENTER';
       let detail = 'Looking directly in front at test screen';
 
-      if (dyaw < -0.16) {
+      if (dyaw < -0.08 || dHeadX > 0.065) {
         detectedState = 'HEAD_TURNED_LEFT';
-        detail = 'Head turned to the left side away from screen';
-      } else if (dyaw > 0.16) {
+        detail = 'Head moved or turned left away from center';
+      } else if (dyaw > 0.08 || dHeadX < -0.065) {
         detectedState = 'HEAD_TURNED_RIGHT';
-        detail = 'Head turned to the right side away from screen';
-      } else if (dx < -0.26) {
+        detail = 'Head moved or turned right away from center';
+      } else if (dHeadY > 0.065) {
+        detectedState = 'LOOKING_DOWN';
+        detail = 'Head tilted down toward phone, notes, or desk';
+      } else if (dHeadY < -0.08) {
+        detectedState = 'HEAD_MOVED_UP';
+        detail = 'Head moved up away from screen';
+      } else if (dx < -0.25) {
         detectedState = 'EYES_LOOKING_LEFT';
         detail = 'Eyes turned completely to the left';
-      } else if (dx > 0.26) {
+      } else if (dx > 0.25) {
         detectedState = 'EYES_LOOKING_RIGHT';
         detail = 'Eyes turned completely to the right';
       }
@@ -887,7 +927,7 @@ export const CameraRetinaProctor = ({
         let eventType = 'retina_gaze_violation';
         let fullDetails = `Proctoring violation: Student not looking in front (${detail})`;
 
-        if (state.startsWith('HEAD_TURNED')) {
+        if (state.startsWith('HEAD_') || state === 'LOOKING_DOWN') {
           eventType = 'head_movement_violation';
         } else if (state === 'FACE_ABSENT') {
           eventType = 'face_not_detected';
@@ -1053,7 +1093,7 @@ export const CameraRetinaProctor = ({
 
           <div className="flex items-center justify-between text-[9px] font-mono text-slate-400 pt-0.5">
             <span>Iris: {eyeMetrics.irisX} | Yaw: {eyeMetrics.headYaw}</span>
-            <span className="text-indigo-400">Eye ±26% L/R | Head ±16%</span>
+            <span className="text-indigo-400">Eye ±25% L/R | Head ±8%</span>
           </div>
         </div>
       </div>
