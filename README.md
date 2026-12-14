@@ -1,6 +1,6 @@
-# KAIROS TEST &mdash; Online Examination & Assessment Platform
+# The Quizzer &mdash; Online Examination & Assessment Platform
 
-A responsive, full-stack online examination and coding assessment platform for **Kairos Club**, built with React, Vite, Tailwind CSS, Node.js, Express, and MongoDB.
+A responsive, full-stack online examination and coding assessment platform (**The Quizzer**), built with React, Vite, Tailwind CSS, Node.js, Express, and MongoDB.
 
 ---
 

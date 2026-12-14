@@ -1,7 +1,7 @@
 {
-  "name": "kairos-club-online-test-platform",
+  "name": "the-quizzer-online-test-platform",
   "version": "1.0.0",
-  "description": "KAIROS TEST - Online Examination & Coding Assessment Platform for Kairos Club",
+  "description": "The Quizzer - Online Examination & Coding Assessment Platform",
   "scripts": {
     "install:backend": "cd backend && npm install",
     "install:frontend": "cd frontend && npm install --include=dev",

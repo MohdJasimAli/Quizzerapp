@@ -1,7 +1,7 @@
 {
-  "name": "kairos-test-backend",
+  "name": "the-quizzer-backend",
   "version": "1.0.0",
-  "description": "Backend API for Kairos Club Online Test Platform (KAIROS TEST)",
+  "description": "Backend API for The Quizzer Online Test Platform",
   "main": "src/server.js",
   "type": "commonjs",
   "scripts": {

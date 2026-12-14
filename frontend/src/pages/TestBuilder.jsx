@@ -204,7 +204,7 @@ export const TestBuilder = () => {
                   name="title"
                   value={formData.title}
                   onChange={handleChange}
-                  placeholder="e.g. Kairos Club DSA Assessment 2026"
+                  placeholder="e.g. DSA & Coding Assessment 2026"
                   required
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl py-2 px-3.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                 />

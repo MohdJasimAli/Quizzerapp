@@ -176,11 +176,11 @@ export const TeacherManagementPage = () => {
   const getShareableText = () => {
     if (!shareData) return '';
     const portalUrl = `${window.location.origin}/login`;
-    return `🎓 Kairos Test Platform — Faculty Examiner Credentials
+    return `🎓 The Quizzer — Faculty Examiner Credentials
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 Hello Prof. ${shareData.name},
 
-Your teacher/faculty account has been created on the Kairos Online Examination Platform. You can now log in to prepare, manage, and evaluate student assessments.
+Your teacher/faculty account has been created on The Quizzer Online Examination Platform. You can now log in to prepare, manage, and evaluate student assessments.
 
 Portal Login URL: ${portalUrl}
 Email Address:    ${shareData.email}
@@ -193,7 +193,7 @@ Instructions:
 3. Monaco Editor and real-time retina eye-gaze proctoring are automatically integrated.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Kairos Technical Club`;
+The Quizzer Administration`;
   };
 
   const copyFullMessage = () => {

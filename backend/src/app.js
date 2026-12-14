@@ -54,7 +54,7 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.get('/api/health', (req, res) => {
   res.status(200).json({
     status: 'healthy',
-    platform: 'KAIROS TEST - Kairos Club Online Examination Platform',
+    platform: 'The Quizzer - Online Examination Platform',
     timestamp: new Date().toISOString(),
   });
 });

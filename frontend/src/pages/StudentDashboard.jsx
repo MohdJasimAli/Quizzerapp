@@ -93,7 +93,7 @@ export const StudentDashboard = () => {
           <div>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 text-xs font-semibold mb-2">
               <Code2 className="w-3.5 h-3.5" />
-              <span>Kairos Club Student Portal</span>
+              <span>The Quizzer Student Portal</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white">
               Welcome, {user?.name}!

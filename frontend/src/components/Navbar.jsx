@@ -51,10 +51,10 @@ export const Navbar = () => {
               </div>
               <div className="flex flex-col">
                 <span className="font-extrabold text-lg tracking-wider text-white flex items-center gap-1.5">
-                  KAIROS <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-cyan-400">TEST</span>
+                  THE <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-cyan-400">QUIZZER</span>
                 </span>
                 <span className="text-[10px] tracking-widest text-slate-400 uppercase font-semibold">
-                  Kairos Club
+                  Assessment Platform
                 </span>
               </div>
             </Link>

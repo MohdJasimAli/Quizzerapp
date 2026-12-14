@@ -12,7 +12,7 @@ connectDB().then(async () => {
   await bootstrapDemoTest();
   app.listen(PORT, () => {
     console.log(`====================================================`);
-    console.log(`  KAIROS TEST BACKEND SERVER RUNNING ON PORT ${PORT}`);
+    console.log(`  THE QUIZZER BACKEND SERVER RUNNING ON PORT ${PORT}`);
     console.log(`  Environment: ${process.env.NODE_ENV || 'development'}`);
     console.log(`  Health Check: http://localhost:${PORT}/api/health`);
     console.log(`====================================================`);

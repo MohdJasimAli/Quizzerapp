@@ -2,7 +2,8 @@ const User = require('../models/User');
 const Test = require('../models/Test');
 const Question = require('../models/Question');
 
-const DEMO_TEST_TITLE = 'KAIROS DEMO TEST — Full System Verification (Unlimited Attempts)';
+const LEGACY_DEMO_TITLE = 'KAIROS DEMO TEST — Full System Verification (Unlimited Attempts)';
+const DEMO_TEST_TITLE = 'The Quizzer Demo Test — Full System Verification (Unlimited Attempts)';
 
 /**
  * Ensures an unlimited-attempt (N attempts) Mixed Demo Test exists for testing
@@ -22,10 +23,15 @@ const bootstrapDemoTest = async () => {
     const now = new Date();
     const fiveYearsAhead = new Date(now.getTime() + 5 * 365 * 24 * 60 * 60 * 1000);
 
-    const existing = await Test.findOne({ title: DEMO_TEST_TITLE });
+    const existing = await Test.findOne({ title: { $in: [DEMO_TEST_TITLE, LEGACY_DEMO_TITLE] } });
     if (existing) {
-      // Keep window active and unlimited attempts intact
-      if (new Date(existing.endTime) < new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000) || existing.maxAttempts < 999999) {
+      // Rename legacy title, keep window active and unlimited attempts intact
+      if (
+        existing.title !== DEMO_TEST_TITLE ||
+        new Date(existing.endTime) < new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000) ||
+        existing.maxAttempts < 999999
+      ) {
+        existing.title = DEMO_TEST_TITLE;
         existing.endTime = fiveYearsAhead;
         existing.maxAttempts = 999999;
         existing.isPublished = true;

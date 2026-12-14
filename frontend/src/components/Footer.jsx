@@ -14,8 +14,8 @@ export const Footer = () => {
       <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
         <div className="flex items-center gap-2">
           <Code2 className="w-4 h-4 text-indigo-400" />
-          <span className="font-bold text-slate-300">KAIROS TEST</span>
-          <span>&mdash; Official Examination & Assessment Portal of Kairos Club</span>
+          <span className="font-bold text-slate-300">The Quizzer</span>
+          <span>&mdash; Online Examination & Assessment Portal</span>
         </div>
         <div className="flex items-center gap-4">
           <span className="flex items-center gap-1 text-slate-400">
@@ -24,7 +24,7 @@ export const Footer = () => {
           <span className="flex items-center gap-1 text-slate-400">
             <Cpu className="w-3.5 h-3.5 text-indigo-400" /> Monaco Engine
           </span>
-          <span>&copy; {new Date().getFullYear()} Kairos Club</span>
+          <span>&copy; {new Date().getFullYear()} The Quizzer</span>
         </div>
       </div>
     </footer>

@@ -59,10 +59,10 @@ export const Login = () => {
             <Code2 className="w-8 h-8 text-white" />
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-            KAIROS <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-cyan-400">TEST</span>
+            THE <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-cyan-400">QUIZZER</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1 font-medium">
-            Kairos Club &bull; Online Examination & Assessment Platform
+            Online Examination & Assessment Platform
           </p>
         </div>
 

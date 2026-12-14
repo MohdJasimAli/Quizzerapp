@@ -14,7 +14,7 @@ const bootstrapAdmin = async () => {
 
     if (!admin) {
       admin = await User.create({
-        name: 'Kairos Club Administrator',
+        name: 'The Quizzer Administrator',
         email: adminEmail,
         password: adminPassword,
         role: 'admin',

@@ -80,7 +80,7 @@ export const Register = () => {
         batch: formData.batch,
       });
 
-      toast.success(`Registration successful! Welcome to Kairos Test, ${data.user.name}.`);
+      toast.success(`Registration successful! Welcome to The Quizzer, ${data.user.name}.`);
       navigate('/student/dashboard');
     } catch (err) {
       setErrorMsg(err.response?.data?.message || err.message || 'Registration failed.');
@@ -102,7 +102,7 @@ export const Register = () => {
             Student <span className="text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-cyan-400">Registration</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-400 mt-1 font-medium">
-            Create your Kairos Club Examination Account
+            Create your The Quizzer Examination Account
           </p>
         </div>
 
