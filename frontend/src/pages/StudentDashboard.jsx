@@ -233,6 +233,11 @@ export const StudentDashboard = () => {
                             <span>{test.totalMarks} Marks</span>
                           </div>
                         </div>
+                        {test.maxAttempts > 1 && (
+                          <div className="mt-2.5 text-[11px] font-semibold text-cyan-300">
+                            {test.maxAttempts >= 999 ? 'Unlimited Attempts Allowed' : `${test.maxAttempts} Attempts Allowed`}
+                          </div>
+                        )}
                       </div>
 
                       <div className="mt-6">
