@@ -82,9 +82,9 @@ export const CameraRetinaProctor = ({
   const lastBeepTimeRef = useRef(0);
   const consecutiveSendErrorsRef = useRef(0);
 
-  // 1.5s of sustained head movement or extreme eye deviation triggers a warning/violation
-  const SUSTAINED_VIOLATION_MS = 1500;
-  const CALIBRATION_FRAMES = 15;
+  // 2.0s of sustained head movement or extreme side eye glance triggers a warning/violation
+  const SUSTAINED_VIOLATION_MS = 2000;
+  const CALIBRATION_FRAMES = 25;
 
   // Warning chime via Web Audio API
   const playWarningBeep = useCallback(() => {
@@ -472,7 +472,7 @@ export const CameraRetinaProctor = ({
 
       const base = baselineRef.current;
 
-      // Strict Head Restriction (tracks BOTH head rotation & head position shift)
+      // Balanced Head Restriction (tracks head rotation + wider posture shift)
       // Retina/Eye Restriction ONLY when looking total left or total right (±25%)
       const deltaIrisX = s.irisX - base.irisX;
       const deltaHeadYaw = s.headYaw - base.headYaw;
@@ -481,24 +481,24 @@ export const CameraRetinaProctor = ({
       const deltaNoseY = s.noseY - base.noseY;
 
       const EYE_ALLOW_X = 0.25;
-      const HEAD_ALLOW_YAW = 0.09;
-      const HEAD_ALLOW_SHIFT_X = 0.075;
-      const HEAD_ALLOW_PITCH = 0.08;
-      const HEAD_ALLOW_SHIFT_Y = 0.075;
+      const HEAD_ALLOW_YAW = 0.115;
+      const HEAD_ALLOW_SHIFT_X = 0.13;
+      const HEAD_ALLOW_PITCH = 0.11;
+      const HEAD_ALLOW_SHIFT_Y = 0.12;
 
       let detectedState = 'CENTER';
       let detail = 'Looking directly in front at test screen';
 
       if (deltaHeadYaw < -HEAD_ALLOW_YAW || deltaNoseX > HEAD_ALLOW_SHIFT_X) {
         detectedState = 'HEAD_TURNED_LEFT';
-        detail = 'Head moved or turned left away from center';
+        detail = 'Head turned or moved left away from screen';
       } else if (deltaHeadYaw > HEAD_ALLOW_YAW || deltaNoseX < -HEAD_ALLOW_SHIFT_X) {
         detectedState = 'HEAD_TURNED_RIGHT';
-        detail = 'Head moved or turned right away from center';
+        detail = 'Head turned or moved right away from screen';
       } else if (deltaHeadPitch > HEAD_ALLOW_PITCH || deltaNoseY > HEAD_ALLOW_SHIFT_Y) {
         detectedState = 'LOOKING_DOWN';
         detail = 'Head tilted down toward phone, notes, or desk';
-      } else if (deltaHeadPitch < -0.10 || deltaNoseY < -0.09) {
+      } else if (deltaHeadPitch < -0.13 || deltaNoseY < -0.14) {
         detectedState = 'HEAD_MOVED_UP';
         detail = 'Head moved up or away from examination position';
       } else if (!isBlinking && deltaIrisX > EYE_ALLOW_X) {
@@ -676,7 +676,7 @@ export const CameraRetinaProctor = ({
           noseY: rawHeadY,
         };
       } else {
-        const a = 0.30;
+        const a = 0.18;
         smoothRef.current = {
           irisX: smoothRef.current.irisX * (1 - a) + rawPupilX * a,
           irisY: smoothRef.current.irisY * (1 - a) + rawPupilY * a,
@@ -724,16 +724,16 @@ export const CameraRetinaProctor = ({
       let detectedState = 'CENTER';
       let detail = 'Looking directly in front at test screen';
 
-      if (dyaw < -0.08 || dHeadX > 0.065) {
+      if (dyaw < -0.115 || dHeadX > 0.13) {
         detectedState = 'HEAD_TURNED_LEFT';
-        detail = 'Head moved or turned left away from center';
-      } else if (dyaw > 0.08 || dHeadX < -0.065) {
+        detail = 'Head turned or moved left away from screen';
+      } else if (dyaw > 0.115 || dHeadX < -0.13) {
         detectedState = 'HEAD_TURNED_RIGHT';
-        detail = 'Head moved or turned right away from center';
-      } else if (dHeadY > 0.065) {
+        detail = 'Head turned or moved right away from screen';
+      } else if (dHeadY > 0.12) {
         detectedState = 'LOOKING_DOWN';
         detail = 'Head tilted down toward phone, notes, or desk';
-      } else if (dHeadY < -0.08) {
+      } else if (dHeadY < -0.14) {
         detectedState = 'HEAD_MOVED_UP';
         detail = 'Head moved up away from screen';
       } else if (dx < -0.25) {
@@ -1093,7 +1093,7 @@ export const CameraRetinaProctor = ({
 
           <div className="flex items-center justify-between text-[9px] font-mono text-slate-400 pt-0.5">
             <span>Iris: {eyeMetrics.irisX} | Yaw: {eyeMetrics.headYaw}</span>
-            <span className="text-indigo-400">Eye ±25% L/R | Head ±8%</span>
+            <span className="text-indigo-400">Eye ±25% L/R | Head ±11.5%</span>
           </div>
         </div>
       </div>
