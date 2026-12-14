@@ -463,16 +463,14 @@ export const CameraRetinaProctor = ({
       const base = baselineRef.current;
 
       // Relative deviations around calibrated center
-      // Allowances: ±17% eye horizontal, +20% eye down, ±23% head yaw, +18% head pitch
+      // Head restriction tightened slightly (±16% yaw, +14% pitch); Retina restricted only on total L/R (±26%)
       const deltaIrisX = s.irisX - base.irisX;
-      const deltaIrisY = s.irisY - base.irisY;
       const deltaHeadYaw = s.headYaw - base.headYaw;
       const deltaHeadPitch = s.headPitch - base.headPitch;
 
-      const EYE_ALLOW_X = 0.17;
-      const EYE_ALLOW_DOWN = 0.20;
-      const HEAD_ALLOW_YAW = 0.23;
-      const HEAD_ALLOW_PITCH = 0.18;
+      const EYE_ALLOW_X = 0.26;
+      const HEAD_ALLOW_YAW = 0.16;
+      const HEAD_ALLOW_PITCH = 0.14;
 
       let detectedState = 'CENTER';
       let detail = 'Looking directly in front at test screen';
@@ -483,15 +481,15 @@ export const CameraRetinaProctor = ({
       } else if (deltaHeadYaw > HEAD_ALLOW_YAW) {
         detectedState = 'HEAD_TURNED_RIGHT';
         detail = 'Head turned to the right side away from screen';
+      } else if (deltaHeadPitch > HEAD_ALLOW_PITCH) {
+        detectedState = 'LOOKING_DOWN';
+        detail = 'Head tilted down toward phone, notes, or desk';
       } else if (!isBlinking && deltaIrisX > EYE_ALLOW_X) {
         detectedState = 'EYES_LOOKING_LEFT';
-        detail = 'Eyes diverted to the left away from screen';
+        detail = 'Eyes turned completely to the left away from screen';
       } else if (!isBlinking && deltaIrisX < -EYE_ALLOW_X) {
         detectedState = 'EYES_LOOKING_RIGHT';
-        detail = 'Eyes diverted to the right away from screen';
-      } else if (deltaHeadPitch > HEAD_ALLOW_PITCH || (!isBlinking && deltaIrisY > EYE_ALLOW_DOWN)) {
-        detectedState = 'LOOKING_DOWN';
-        detail = 'Looking down at phone, notes, or desk';
+        detail = 'Eyes turned completely to the right away from screen';
       }
 
       setEyeMetrics({
@@ -692,21 +690,18 @@ export const CameraRetinaProctor = ({
       let detectedState = 'CENTER';
       let detail = 'Looking directly in front at test screen';
 
-      if (dyaw < -0.23) {
+      if (dyaw < -0.16) {
         detectedState = 'HEAD_TURNED_LEFT';
         detail = 'Head turned to the left side away from screen';
-      } else if (dyaw > 0.23) {
+      } else if (dyaw > 0.16) {
         detectedState = 'HEAD_TURNED_RIGHT';
         detail = 'Head turned to the right side away from screen';
-      } else if (dx < -0.17) {
+      } else if (dx < -0.26) {
         detectedState = 'EYES_LOOKING_LEFT';
-        detail = 'Eyes diverted to the left';
-      } else if (dx > 0.17) {
+        detail = 'Eyes turned completely to the left';
+      } else if (dx > 0.26) {
         detectedState = 'EYES_LOOKING_RIGHT';
-        detail = 'Eyes diverted to the right';
-      } else if (dy > 0.22) {
-        detectedState = 'LOOKING_DOWN';
-        detail = 'Eyes looking down at phone or notes';
+        detail = 'Eyes turned completely to the right';
       }
 
       setEyeMetrics({
@@ -1058,7 +1053,7 @@ export const CameraRetinaProctor = ({
 
           <div className="flex items-center justify-between text-[9px] font-mono text-slate-400 pt-0.5">
             <span>Iris: {eyeMetrics.irisX} | Yaw: {eyeMetrics.headYaw}</span>
-            <span className="text-indigo-400">Eye ±17% | Head ±23%</span>
+            <span className="text-indigo-400">Eye ±26% L/R | Head ±16%</span>
           </div>
         </div>
       </div>
